@@ -1,0 +1,45 @@
+{
+  "entities": {
+    "PackagingRequest": {
+      "title": "Packaging Code Request",
+      "description": "A request for a packaging code or finished product code.",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": ["Pendiente", "En curso", "Finalizado"],
+          "description": "Status of the request"
+        },
+        "summary": {
+          "type": "string",
+          "description": "A structured text summary of the request"
+        },
+        "client": {
+          "type": "string",
+          "description": "Client name or identifier if present"
+        },
+        "createdAt": {
+          "type": "object",
+          "description": "Creation timestamp value (server timestamp)"
+        },
+        "updatedAt": {
+          "type": "object",
+          "description": "Last update timestamp (server timestamp)"
+        },
+        "userId": {
+          "type": "string",
+          "description": "ID of the user who created the request"
+        }
+      },
+      "required": ["status", "summary", "createdAt", "updatedAt", "userId"]
+    }
+  },
+  "firestore": {
+    "/requests/{requestId}": {
+      "schema": {
+        "$ref": "#/entities/PackagingRequest"
+      },
+      "description": "Stores completed packaging requests"
+    }
+  }
+}

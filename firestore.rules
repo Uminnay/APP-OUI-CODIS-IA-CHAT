@@ -1,0 +1,64 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Auth helpers
+    function isSignedIn() { return request.auth != null; }
+    function isVerified() { return isSignedIn() && request.auth.token.email_verified == true; }
+    
+    // Request helper
+    function incoming() { return request.resource.data; }
+    function existing() { return resource.data; }
+    
+    // Schema Validator for Request
+    function isValidRequest(data) {
+      return data.keys().hasAll(["status", "summary", "userId", "createdAt", "updatedAt"])
+        && data.status in ["Pendiente", "En curso", "Finalizado"]
+        && data.summary is string
+        && (!("client" in data) || data.client is string)
+        && data.userId is string
+        && data.userId == request.auth.uid; // Must create as oneself
+    }
+
+    function isValidId(id) {
+       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    match /requests/{requestId} {
+      // In this internal app, any verified user can read all requests for the Kanban board
+      // As per prompt: "ruta privada protegida por autenticación para visualizar todas las peticiones"
+      allow read: if isVerified();
+
+      // Create: Must be verified, valid schema, valid id, created as themselves, timestamps match request.time
+      allow create: if isVerified()
+                    && isValidId(requestId)
+                    && isValidRequest(incoming())
+                    && incoming().createdAt == request.time
+                    && incoming().updatedAt == request.time;
+      
+      // Update: Can update status, client, or summary. userId and createdAt cannot change.
+      // We will allow any verified user to update its status or content (internal dashboard).
+      allow update: if isVerified()
+                    && isValidId(requestId)
+                    && (
+                      incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                      incoming().diff(existing()).affectedKeys().hasOnly(['status', 'client', 'summary', 'updatedAt']) ||
+                      incoming().diff(existing()).affectedKeys().hasOnly(['client', 'summary', 'updatedAt'])
+                    )
+                    && incoming().status in ["Pendiente", "En curso", "Finalizado"]
+                    && (!('client' in incoming()) || incoming().client is string)
+                    && (!('summary' in incoming()) || incoming().summary is string)
+                    && incoming().updatedAt == request.time
+                    && incoming().userId == existing().userId
+                    && incoming().createdAt == existing().createdAt;
+
+      // Delete: Only the owner could delete. Let's allow owners to delete their own requests.
+      allow delete: if isVerified() && isValidId(requestId) && existing().userId == request.auth.uid;
+    }
+  }
+}
